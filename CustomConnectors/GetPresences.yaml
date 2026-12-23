@@ -1,54 +1,139 @@
-swagger: '2.0'
-info: {title: GetPresences, description: Get presences, version: '1.0'}
-host: graph.microsoft.com
-basePath: /v1.0
-schemes: [https]
-consumes: []
-produces: []
+swagger: "2.0"
+info:
+  title: "GetPresences"
+  description: "Microsoft Graph で、複数のユーザーの在席情報 (プレゼンス) を取得するコネクタ。委任のアクセス許可 Presence.Read.All が必要"
+  version: "1.1"
+host: "graph.microsoft.com"
+basePath: "/v1.0"
+schemes: ["https"]
+consumes: ["application/json"]
+produces: ["application/json"]
 paths:
   /communications/getPresencesByUserId:
     post:
       responses:
-        default:
-          description: default
+        "200":
+          description: "在席情報の一覧"
           schema:
-            type: object
+            type: "object"
             properties:
               value:
-                type: array
+                type: "array"
+                x-ms-summary: "在席情報"
+                description: "ユーザーごとの在席情報"
                 items:
-                  type: object
+                  type: "object"
                   properties:
-                    id: {type: string, description: id}
-                    availability: {type: string, description: availability}
-                    activity: {type: string, description: activity}
-                description: value
-      summary: getPresencesByUserId
-      description: getPresencesByUserId
-      operationId: getPresencesByUserId
-      x-ms-visibility: important
+                    id:
+                      type: "string"
+                      x-ms-summary: "ユーザー ID"
+                      description: "ユーザーのオブジェクト ID"
+                    availability:
+                      type: "string"
+                      x-ms-summary: "在席"
+                      description: "連絡できるかどうか"
+                      enum: ["Available", "AvailableIdle", "Away", "BeRightBack", "Busy", "BusyIdle", "DoNotDisturb", "Offline", "PresenceUnknown"]
+                    activity:
+                      type: "string"
+                      x-ms-summary: "活動"
+                      description: "在席の詳しい内容"
+                      enum: ["Available", "Away", "BeRightBack", "Busy", "DoNotDisturb", "InACall", "InAConferenceCall", "Inactive", "InAMeeting", "Offline", "OffWork", "OutOfOffice", "PresenceUnknown", "Presenting", "UrgentInterruptionsOnly"]
+        "400":
+          description: "要求の誤り (ID の件数の超過など)"
+          schema:
+            type: "object"
+            properties:
+              error:
+                type: "object"
+                properties:
+                  code:
+                    type: "string"
+                    x-ms-summary: "エラー コード"
+                    description: "エラーの種類"
+                  message:
+                    type: "string"
+                    x-ms-summary: "エラー メッセージ"
+                    description: "エラーの理由"
+        "401":
+          description: "認証の失敗"
+          schema:
+            type: "object"
+            properties:
+              error:
+                type: "object"
+                properties:
+                  code:
+                    type: "string"
+                    x-ms-summary: "エラー コード"
+                    description: "エラーの種類"
+                  message:
+                    type: "string"
+                    x-ms-summary: "エラー メッセージ"
+                    description: "エラーの理由"
+        "403":
+          description: "アクセス許可の不足"
+          schema:
+            type: "object"
+            properties:
+              error:
+                type: "object"
+                properties:
+                  code:
+                    type: "string"
+                    x-ms-summary: "エラー コード"
+                    description: "エラーの種類"
+                  message:
+                    type: "string"
+                    x-ms-summary: "エラー メッセージ"
+                    description: "エラーの理由"
+        "429":
+          description: "要求の回数の制限"
+          schema:
+            type: "object"
+            properties:
+              error:
+                type: "object"
+                properties:
+                  code:
+                    type: "string"
+                    x-ms-summary: "エラー コード"
+                    description: "エラーの種類"
+                  message:
+                    type: "string"
+                    x-ms-summary: "エラー メッセージ"
+                    description: "エラーの理由"
+      summary: "在席情報を取得する"
+      description: "ユーザー ID を指定して、在席情報を取得します。1 回に指定できるのは 650 件までです。"
+      operationId: "getPresencesByUserId"
+      x-ms-visibility: "important"
       parameters:
-      - name: body
-        in: body
-        required: false
-        schema:
-          type: object
-          properties:
-            ids:
-              type: array
-              items: {type: string, description: ids, title: ids}
-              description: ids
-          required: [ids]
+        - name: "body"
+          in: "body"
+          required: true
+          schema:
+            type: "object"
+            required: ["ids"]
+            properties:
+              ids:
+                type: "array"
+                x-ms-summary: "ユーザー ID"
+                description: "Microsoft Entra ID のユーザーのオブジェクト ID。650 件まで"
+                maxItems: 650
+                items:
+                  type: "string"
+                  title: "ユーザー ID"
+                  description: "オブジェクト ID"
 definitions: {}
 parameters: {}
 responses: {}
 securityDefinitions:
   oauth2_auth:
-    type: oauth2
-    flow: accessCode
-    authorizationUrl: https://login.windows.net/common/oauth2/authorize
-    tokenUrl: https://login.windows.net/common/oauth2/authorize
-    scopes: {'https://graph.microsoft.com/.default': 'https://graph.microsoft.com/.default'}
+    type: "oauth2"
+    flow: "accessCode"
+    authorizationUrl: "https://login.windows.net/common/oauth2/authorize"
+    tokenUrl: "https://login.windows.net/common/oauth2/authorize"
+    scopes:
+      https://graph.microsoft.com/.default: "https://graph.microsoft.com/.default"
 security:
-- oauth2_auth: ['https://graph.microsoft.com/.default']
+  - oauth2_auth: ["https://graph.microsoft.com/.default"]
 tags: []

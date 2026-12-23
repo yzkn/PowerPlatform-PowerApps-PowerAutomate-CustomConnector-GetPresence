@@ -1,0 +1,387 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_office365users": {
+        "runtimeSource": "invoker",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedoffice365users_30dcf"
+        },
+        "api": {
+          "name": "shared_office365users"
+        }
+      },
+      "shared_getpresences-5f01c647c33275b153-5f65cd7146cf59a18b": {
+        "runtimeSource": "invoker",
+        "connection": {
+          "connectionReferenceLogicalName": "new_sharedgetpresences5f01c647c33275b1535f65cd7146cf59a18b_911ba"
+        },
+        "api": {
+          "name": "shared_getpresences-5f01c647c33275b153-5f65cd7146cf59a18b",
+          "logicalName": "ya_getpresences"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        }
+      },
+      "triggers": {
+        "manual": {
+          "metadata": {
+            "operationMetadataId": "ff4010f6-3331-46fa-a4da-d64cc331f4f5"
+          },
+          "type": "Request",
+          "kind": "PowerAppV2",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "title": "検索する文字列",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "名前やメールアドレスの先頭。空のときは全員",
+                  "x-ms-content-hint": "TEXT"
+                },
+                "text_1": {
+                  "title": "部署",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "部署名に含まれる文字列。空のときは絞り込まない",
+                  "x-ms-content-hint": "TEXT"
+                }
+              },
+              "required": [
+                "text",
+                "text_1"
+              ]
+            }
+          }
+        }
+      },
+      "actions": {
+        "在席の一覧を用意する": {
+          "runAfter": {},
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "Presences",
+                "type": "array",
+                "value": []
+              }
+            ]
+          }
+        },
+        "エラーを用意する": {
+          "runAfter": {
+            "在席の一覧を用意する": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "ErrorCode",
+                "type": "string",
+                "value": ""
+              }
+            ]
+          }
+        },
+        "ユーザーの検索_(V2)": {
+          "runAfter": {
+            "エラーを用意する": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_office365users",
+              "operationId": "SearchUserV2",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365users"
+            },
+            "parameters": {
+              "searchTerm": "@trim(coalesce(triggerBody()?['text'], ''))",
+              "top": 999
+            },
+            "authentication": "@parameters('$authentication')",
+            "retryPolicy": {
+              "type": "exponential",
+              "count": 4,
+              "interval": "PT5S",
+              "minimumInterval": "PT5S",
+              "maximumInterval": "PT30S"
+            }
+          },
+          "runtimeConfiguration": {
+            "paginationPolicy": {
+              "minimumItemCount": 5000
+            }
+          }
+        },
+        "検索の失敗を記録する": {
+          "runAfter": {
+            "ユーザーの検索_(V2)": [
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "SetVariable",
+          "inputs": {
+            "name": "ErrorCode",
+            "value": "@concat('users:', string(coalesce(outputs('ユーザーの検索_(V2)')?['statusCode'], 0)))"
+          }
+        },
+        "有効なユーザーと部署で絞り込む": {
+          "runAfter": {
+            "ユーザーの検索_(V2)": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query",
+          "inputs": {
+            "from": "@outputs('ユーザーの検索_(V2)')?['body/value']",
+            "where": "@and(equals(item()?['AccountEnabled'], true), or(empty(toLower(trim(coalesce(triggerBody()?['text_1'], '')))), contains(toLower(coalesce(item()?['Department'], '')), toLower(trim(coalesce(triggerBody()?['text_1'], ''))))))"
+          }
+        },
+        "ID_の一覧を作る": {
+          "runAfter": {
+            "有効なユーザーと部署で絞り込む": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('有効なユーザーと部署で絞り込む')",
+            "select": "@item()?['Id']"
+          }
+        },
+        "表示する項目を選ぶ": {
+          "runAfter": {
+            "ID_の一覧を作る": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('有効なユーザーと部署で絞り込む')",
+            "select": {
+              "Id": "@coalesce(item()?['Id'], '')",
+              "DisplayName": "@coalesce(item()?['DisplayName'], '')",
+              "UserPrincipalName": "@coalesce(item()?['UserPrincipalName'], '')",
+              "Department": "@coalesce(item()?['Department'], '')",
+              "JobTitle": "@coalesce(item()?['JobTitle'], '')"
+            }
+          }
+        },
+        "650_件ごとに取得する": {
+          "runAfter": {
+            "表示する項目を選ぶ": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach",
+          "foreach": "@chunk(body('ID_の一覧を作る'), 650)",
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          },
+          "actions": {
+            "getPresencesByUserId": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_getpresences-5f01c647c33275b153-5f65cd7146cf59a18b",
+                  "operationId": "getPresencesByUserId",
+                  "apiId": ""
+                },
+                "parameters": {
+                  "body/ids": "@items('650_件ごとに取得する')"
+                },
+                "authentication": "@parameters('$authentication')",
+                "retryPolicy": {
+                  "type": "exponential",
+                  "count": 4,
+                  "interval": "PT5S",
+                  "minimumInterval": "PT5S",
+                  "maximumInterval": "PT30S"
+                }
+              }
+            },
+            "結果をまとめる": {
+              "runAfter": {
+                "getPresencesByUserId": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@union(variables('Presences'), coalesce(outputs('getPresencesByUserId')?['body/value'], json('[]')))"
+            },
+            "在席の一覧に足す": {
+              "runAfter": {
+                "結果をまとめる": [
+                  "Succeeded"
+                ]
+              },
+              "type": "SetVariable",
+              "inputs": {
+                "name": "Presences",
+                "value": "@outputs('結果をまとめる')"
+              }
+            },
+            "取得の失敗を記録する": {
+              "runAfter": {
+                "getPresencesByUserId": [
+                  "Failed",
+                  "TimedOut"
+                ]
+              },
+              "type": "SetVariable",
+              "inputs": {
+                "name": "ErrorCode",
+                "value": "@concat('presence:', string(coalesce(outputs('getPresencesByUserId')?['statusCode'], 0)))"
+              }
+            }
+          }
+        },
+        "応答": {
+          "runAfter": {
+            "650_件ごとに取得する": [
+              "Succeeded",
+              "Failed",
+              "TimedOut",
+              "Skipped"
+            ],
+            "検索の失敗を記録する": [
+              "Succeeded",
+              "Skipped"
+            ]
+          },
+          "type": "Response",
+          "kind": "Http",
+          "inputs": {
+            "statusCode": 200,
+            "body": {
+              "error": "@variables('ErrorCode')",
+              "users": "@coalesce(body('表示する項目を選ぶ'), json('[]'))",
+              "results": "@variables('Presences')"
+            },
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "users": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "Id": {
+                        "type": "string"
+                      },
+                      "DisplayName": {
+                        "type": "string"
+                      },
+                      "UserPrincipalName": {
+                        "type": "string"
+                      },
+                      "Department": {
+                        "type": "string"
+                      },
+                      "JobTitle": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "Id",
+                      "DisplayName",
+                      "UserPrincipalName",
+                      "Department",
+                      "JobTitle"
+                    ]
+                  }
+                },
+                "results": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "availability": {
+                        "type": "string"
+                      },
+                      "activity": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "availability",
+                      "activity"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "error",
+                "users",
+                "results"
+              ]
+            }
+          }
+        },
+        "失敗したかを調べる": {
+          "runAfter": {
+            "応答": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": {
+            "not": {
+              "equals": [
+                "@variables('ErrorCode')",
+                ""
+              ]
+            }
+          },
+          "actions": {
+            "失敗で終了する": {
+              "runAfter": {},
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "code": "GetPresenceFailed",
+                  "message": "@concat('在席情報を取得できませんでした: ', variables('ErrorCode'))"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}
